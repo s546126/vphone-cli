@@ -39,8 +39,8 @@ fetch_unzip applemobiledevicelibrary libtatsu "$amd_base/libtatsu.xcframework.zi
 fetch_unzip applemobiledevicelibrary libusbmuxd "$amd_base/libusbmuxd.xcframework.zip"
 
 if [ ! -f "$ws_path" ]; then
-  echo "workspace-state.json missing; run xcodebuild once to fetch source packages first" >&2
-  exit 1
+  echo "workspace-state.json missing; skipping binary artifact registration" >&2
+  exit 0
 fi
 
 # Map package identity + target -> directory under artifacts/
