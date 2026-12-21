@@ -17,6 +17,32 @@ prefetch_spm() {
   bash "$repo_root/scripts/cloud-agent-prefetch-spm-artifacts.sh"
 }
 
+bootstrap_spm_graph() {
+  local spm_dir ws
+  spm_dir="$repo_root/.build/SourcePackages"
+  ws="$spm_dir/workspace-state.json"
+  mkdir -p "$spm_dir"
+  if [ -f "$ws" ]; then
+    return 0
+  fi
+  # Check out source packages only; binary artifacts are prefetched separately.
+  xcodebuild -workspace VPhone.xcworkspace -scheme VPhone \
+    -clonedSourcePackagesDirPath "$spm_dir" \
+    -onlyUsePackageVersionsFromResolvedFile \
+    -resolvePackageDependencies >"$repo_root/.build/spm-bootstrap.log" 2>&1 &
+  local rid=$!
+  local waited=0
+  while kill -0 "$rid" 2>/dev/null && [ "$waited" -lt 300 ]; do
+  sleep 5
+  waited=$((waited + 5))
+  if [ -f "$ws" ]; then
+    break
+  fi
+  done
+  kill "$rid" 2>/dev/null || true
+  wait "$rid" 2>/dev/null || true
+}
+
 try_source_build() {
   if [ "${CLOUD_AGENT_VPHONE_SKIP_SOURCE_BUILD:-}" = 1 ]; then
     return 1
@@ -93,6 +119,7 @@ try_source_build() {
 
 install_release_bundle() {
   local tag pattern zipdir
+  release_bundle=""
   if [ -x "$debug_bundle/Contents/MacOS/vphone-cli" ]; then
     return 0
   fi
@@ -121,7 +148,7 @@ link_cli() {
     "$bundle_root" 2>&1 | tail -1
 }
 
-# Prefer a Debug build from source when xcodebuild completes; otherwise ship the newest release bundle.
+bootstrap_spm_graph
 try_source_build || true
 install_release_bundle
 link_cli
