@@ -148,7 +148,38 @@ link_cli() {
     "$bundle_root" 2>&1 | tail -1
 }
 
+install_launchpad_app() {
+  if [ "${CLOUD_AGENT_VPHONE_SKIP_LAUNCHPAD:-}" = 1 ]; then
+    return 0
+  fi
+  local tag zip pattern zipdir tmpdir app_path lsregister
+  app_path="/Applications/vphone-launchpad.app"
+  if [ -x "$app_path/Contents/MacOS/vphone-launchpad" ]; then
+  if codesign -vv --deep --strict "$app_path" >/dev/null 2>&1; then
+    return 0
+  fi
+  fi
+  tag=$(gh release list -R Lakr233/vphone-cli --limit 1 --json tagName -q '.[0].tagName')
+  pattern="vphone-launchpad-${tag}-notarized.zip"
+  zipdir="$repo_root/.build/release"
+  gh release download "$tag" -R Lakr233/vphone-cli --pattern "$pattern" --dir "$zipdir" --clobber
+  rm -rf "$app_path"
+  tmpdir=$(mktemp -d)
+  export COPYFILE_DISABLE=1
+  ditto -xk "$zipdir/$pattern" "$tmpdir"
+  ditto "$tmpdir/vphone-launchpad.app" "$app_path"
+  rm -rf "$tmpdir"
+  codesign -vv --deep --strict "$app_path"
+  lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+  if [ -x "$lsregister" ]; then
+    "$lsregister" -f -R -trusted "$app_path"
+  fi
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$app_path/Contents/MacOS/vphone-launchpad-cli" "$HOME/.local/bin/vphone-launchpad-cli"
+}
+
 bootstrap_spm_graph
 try_source_build || true
 install_release_bundle
 link_cli
+install_launchpad_app
